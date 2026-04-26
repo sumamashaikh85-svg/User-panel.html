@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AdminX | ProductionX Console</title>
+    
+    <!-- Fonts & Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Orbitron:wght@800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+
+    <style>
+        :root {
+            --bg: #060709; --surface: #121214; --primary: #10B981;
+            --text: #FFFFFF; --text-muted: #8E9BAE;
+            --border: rgba(255, 255, 255, 0.08); --danger: #FF4D4D;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
+        body { background: var(--bg); color: var(--text); overflow-x: hidden; }
+
+        /* --- NAVIGATION & HEADER --- */
+        .top-header {
+            height: 70px; background: var(--surface); border-bottom: 1px solid var(--border);
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 20px; position: fixed; width: 100%; top: 0; z-index: 1000;
+        }
+        .brand { font-family: 'Orbitron', sans-serif; color: var(--primary); font-size: 20px; letter-spacing: 1px; }
+        .menu-toggle { font-size: 24px; color: var(--primary); cursor: pointer; }
+
+        /* Side Drawer */
+        .sidebar {
+            position: fixed; top: 0; left: -100%; width: 280px; height: 100vh;
+            background: var(--surface); border-right: 1px solid var(--border);
+            z-index: 2000; padding: 30px 20px; transition: 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .sidebar.open { left: 0; }
+        .overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.8);
+            z-index: 1500; display: none; backdrop-filter: blur(5px);
+        }
+        .overlay.active { display: block; }
+
+        .nav-link {
+            width: 100%; padding: 15px; border-radius: 12px; color: var(--text-muted);
+            cursor: pointer; margin-bottom: 10px; display: flex; align-items: center; gap: 15px;
+            font-weight: 600; transition: 0.3s; text-decoration: none;
+        }
+        .nav-link:hover, .nav-link.active { background: rgba(16, 185, 129, 0.1); color: var(--primary); }
+
+        /* --- MAIN CONTAINER --- */
+        .container { margin-top: 90px; padding: 20px; max-width: 1000px; margin-left: auto; margin-right: auto; padding-bottom: 50px; }
+        .screen { display: none; animation: fadeIn 0.4s ease; }
+        .screen.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; } }
+
+        /* Stats Cards */
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 15px; margin-bottom: 30px; }
+        .stat-card { background: var(--surface); padding: 20px; border-radius: 20px; border: 1px solid var(--border); text-align: center; }
+        .stat-card h2 { font-family: 'Orbitron'; font-size: 22px; color: var(--primary); margin-top: 5px; }
+        .stat-card span { font-size: 10px; color: var(--text-muted); font-weight: 800; text-transform: uppercase; }
+
+        /* Content Cards */
+        .card { background: var(--surface); border-radius: 20px; border: 1px solid var(--border); padding: 20px; margin-bottom: 20px; }
+        h3 { margin-bottom: 20px; font-size: 18px; color: var(--primary); border-left: 4px solid var(--primary); padding-left: 10px; }
+
+        /* Inputs & Buttons */
+        input, textarea { width: 100%; padding: 14px; background: #000; border: 1px solid var(--border); border-radius: 12px; color: #fff; margin-bottom: 15px; outline: none; }
+        .btn { width: 100%; padding: 14px; border-radius: 12px; border: none; font-weight: 700; cursor: pointer; transition: 0.3s; }
+        .btn-primary { background: var(--primary); color: #000; }
+        .btn-danger { background: var(--danger); color: #fff; }
+        .btn-small { width: auto; padding: 8px 15px; font-size: 12px; }
+
+        /* Lists */
+        .item-box { background: rgba(255,255,255,0.02); border: 1px solid var(--border); padding: 15px; border-radius: 15px; margin-bottom: 12px; }
+        .item-data { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 14px; }
+        .ss-link { color: var(--primary); font-weight: bold; text-decoration: underline; cursor: pointer; }
+
+        /* Image Viewer Modal */
+        #modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.95); z-index: 3000; justify-content: center; align-items: center; padding: 20px; }
+        #modal img { max-width: 100%; max-height: 80%; border-radius: 15px; border: 2px solid var(--primary); }
+    </style>
+</head>
+<body>
+
+    <!-- SIDEBAR & OVERLAY -->
+    <div class="overlay" id="overlay" onclick="toggleNav()"></div>
+    <div class="sidebar" id="sidebar">
+        <div class="brand" style="text-align: center; margin-bottom: 30px;">ProductionX</div>
+        <div class="nav-link active" onclick="nav('scr-dash', this)"><i class="fa fa-chart-line"></i> Dashboard</div>
+        <div class="nav-link" onclick="nav('scr-games', this)"><i class="fa fa-gamepad"></i> Add Games</div>
+        <div class="nav-link" onclick="nav('scr-dep', this)"><i class="fa fa-plus-circle"></i> Deposits</div>
+        <div class="nav-link" onclick="nav('scr-wd', this)"><i class="fa fa-minus-circle"></i> Withdrawals</div>
+        <div class="nav-link" onclick="nav('scr-preds', this)"><i class="fa fa-dice"></i> Predictions</div>
+        <div class="nav-link" onclick="nav('scr-notif', this)"><i class="fa fa-bell"></i> Send Update</div>
+    </div>
+
+    <!-- TOP HEADER -->
+    <div class="top-header">
+        <div class="menu-toggle" onclick="toggleNav()"><i class="fa fa-bars-staggered"></i></div>
+        <div class="brand">AdminX</div>
+        <div style="width: 24px;"></div>
+    </div>
+
+    <div class="container">
+        
+        <!-- DASHBOARD -->
+        <div id="scr-dash" class="screen active">
+            <div class="stats-grid">
+                <div class="stat-card"><span>Total Users</span><h2 id="st-users">0</h2></div>
+                <div class="stat-card"><span>Pending Dep</span><h2 id="st-dep">0</h2></div>
+                <div class="stat-card"><span>Pending WD</span><h2 id="st-wd">0</h2></div>
+            </div>
+            <div class="card">
+                <h3>Live Status</h3>
+                <p style="color: var(--text-muted); font-size: 14px;">Database connected. Ready for management.</p>
+            </div>
+        </div>
+
+        <!-- MANAGE GAMES -->
+        <div id="scr-games" class="screen">
+            <div class="card">
+                <h3>Add New Market</h3>
+                <input type="text" id="g-title" placeholder="Game Title">
+                <input type="text" id="g-tA" placeholder="Team A / Option A">
+                <input type="text" id="g-tB" placeholder="Team B / Option B">
+                <p style="font-size: 12px; margin-bottom: 5px; color: var(--text-muted);">Thumbnail Image:</p>
+                <input type="file" id="g-file" accept="image/*">
+                <button class="btn btn-primary" id="game-btn" onclick="addGame()">Upload & Launch</button>
+            </div>
+            <div id="admin-games-list"></div>
+        </div>
+
+        <!-- DEPOSITS -->
+        <div id="scr-dep" class="screen">
+            <h3>Pending Deposits</h3>
+            <div id="list-dep"></div>
+        </div>
+
+        <!-- WITHDRAWALS -->
+        <div id="scr-wd" class="screen">
+            <h3>Withdrawal Requests</h3>
+            <div id="list-wd"></div>
+        </div>
+
+        <!-- PREDICTIONS -->
+        <div id="scr-preds" class="screen">
+            <h3>Settle Predictions</h3>
+            <div id="list-preds"></div>
+        </div>
+
+        <!-- NOTIFICATIONS -->
+        <div id="scr-notif" class="screen">
+            <div class="card">
+                <h3>Send Global Update</h3>
+                <input type="text" id="n-title" placeholder="Update Title">
+                <textarea id="n-msg" rows="4" placeholder="Update details for all users..."></textarea>
+                <button class="btn btn-primary" onclick="sendUpdate()">Broadcast Now</button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Image View Modal -->
+    <div id="modal" onclick="this.style.display='none'"><img id="modal-img"></div>
+
+    <script>
+        // --- FIREBASE CONFIG ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyCCnYQs23e3trK8XY7Gtcu2eYwjAI-2yKc",
+            authDomain: "productionx-ef2c5.firebaseapp.com",
+            databaseURL: "https://productionx-ef2c5-default-rtdb.firebaseio.com",
+            projectId: "productionx-ef2c5",
+            storageBucket: "productionx-ef2c5.firebasestorage.app",
+            messagingSenderId: "931528529953",
+            appId: "1:931528529953:web:803bed8f57081b6c852b60"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        // Cloudinary Settings
+        const CLOUDINARY_URL = "https://api.cloudinary.com/v1_1/ddlgv9uj0/image/upload";
+        const UPLOAD_PRESET = "ProductionX"; 
+
+        async function uploadImg(file) {
+            const formData = new FormData();
+            formData.append('file', file);
+            formData.append('upload_preset', UPLOAD_PRESET);
+            const res = await fetch(CLOUDINARY_URL, { method: 'POST', body: formData });
+            const data = await res.json();
+            return data.secure_url;
+        }
+
+        // --- NAVIGATION ---
+        function toggleNav() {
+            document.getElementById('sidebar').classList.toggle('open');
+            document.getElementById('overlay').classList.toggle('active');
+        }
+
+        function nav(id, el) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            el.classList.add('active');
+            toggleNav();
+        }
+
+        function showSS(url) {
+            document.getElementById('modal-img').src = url;
+            document.getElementById('modal').style.display = 'flex';
+        }
+
+        // --- DASHBOARD DATA ---
+        db.collection('users').onSnapshot(snap => document.getElementById('st-users').innerText = snap.size);
+        db.collection('transactions').where('status','==','pending').onSnapshot(snap => {
+            let d = 0, w = 0;
+            snap.forEach(doc => { if(doc.data().type == 'Deposit') d++; else w++; });
+            document.getElementById('st-dep').innerText = d;
+            document.getElementById('st-wd').innerText = w;
+        });
+
+        // --- GAMES MANAGEMENT ---
+        async function addGame() {
+            const title = document.getElementById('g-title').value;
+            const tA = document.getElementById('g-tA').value;
+            const tB = document.getElementById('g-tB').value;
+            const file = document.getElementById('g-file').files[0];
+            const btn = document.getElementById('game-btn');
+            if(!title || !file) return alert("Fill all fields");
+            btn.disabled = true; btn.innerText = "Uploading to Cloudinary...";
+            try {
+                const url = await uploadImg(file);
+                await db.collection('games').add({ title, teamA: tA, teamB: tB, thumbnail: url, timestamp: Date.now() });
+                alert("Game Added Successfully!");
+                location.reload();
+            } catch(e) { alert("Upload error!"); btn.disabled = false; btn.innerText = "Launch"; }
+        }
+
+        db.collection('games').onSnapshot(snap => {
+            const list = document.getElementById('admin-games-list');
+            list.innerHTML = '';
+            snap.forEach(doc => {
+                const g = doc.data();
+                list.innerHTML += `<div class="item-box" style="display:flex;justify-content:space-between;align-items:center">
+                    <span><b>${g.title}</b></span>
+                    <button class="btn btn-danger btn-small" onclick="deleteDoc('games','${doc.id}')">Delete</button>
+                </div>`;
+            });
+        });
+
+        // --- DEPOSITS ---
+        db.collection('transactions').where('type','==','Deposit').where('status','==','pending').onSnapshot(snap => {
+            const list = document.getElementById('list-dep');
+            list.innerHTML = '';
+            snap.forEach(doc => {
+                const t = doc.data();
+                list.innerHTML += `<div class="item-box">
+                    <div class="item-data"><span>User: ${t.userId}</span> <b>Rs. ${t.amount}</b></div>
+                    <div class="item-data"><span>TID: ${t.tid}</span> <span class="ss-link" onclick="showSS('${t.screenshot}')">View Proof</span></div>
+                    <button class="btn btn-primary btn-small" onclick="approveDep('${doc.id}','${t.userId}',${t.amount})">Approve Deposit</button>
+                </div>`;
+            });
+        });
+
+        async function approveDep(id, uid, amt) {
+            const ref = db.collection('users').doc(uid);
+            const user = await ref.get();
+            let bal = (user.exists ? user.data().balance : 0) + amt;
+            await ref.set({ balance: bal }, { merge: true });
+            await db.collection('transactions').doc(id).update({ status: 'success' });
+            alert("Approved!");
+        }
+
+        // --- WITHDRAWALS ---
+        db.collection('transactions').where('type','==','Withdraw').where('status','==','pending').onSnapshot(snap => {
+            const list = document.getElementById('list-wd');
+            list.innerHTML = '';
+            snap.forEach(doc => {
+                const t = doc.data();
+                list.innerHTML += `<div class="item-box">
+                    <div class="item-data"><span>User: ${t.userId}</span> <b>Rs. ${t.amount}</b></div>
+                    <div class="item-data"><span>Account: ${t.account}</span></div>
+                    <button class="btn btn-primary btn-small" onclick="updateStatus('transactions','${doc.id}','success')">Mark as Paid</button>
+                </div>`;
+            });
+        });
+
+        // --- PREDICTIONS ---
+        db.collection('predictions').where('status','==','pending').onSnapshot(snap => {
+            const list = document.getElementById('list-preds');
+            list.innerHTML = '';
+            snap.forEach(doc => {
+                const p = doc.data();
+                list.innerHTML += `<div class="item-box">
+                    <div class="item-data"><span>User: ${p.userId}</span> <b>Rs. ${p.amount}</b></div>
+                    <div class="item-data"><span>Bet on: <b style="color:var(--primary)">${p.choice}</b></span></div>
+                    <div style="display:flex;gap:10px;margin-top:10px;">
+                        <button class="btn btn-primary btn-small" onclick="settleBet('${doc.id}','${p.userId}',${p.amount},'win')">Win</button>
+                        <button class="btn btn-danger btn-small" onclick="settleBet('${doc.id}','${p.userId}',${p.amount},'loss')">Loss</button>
+                    </div>
+                </div>`;
+            });
+        });
+
+        async function settleBet(id, uid, amt, res) {
+            if(res == 'win') {
+                const ref = db.collection('users').doc(uid);
+                const user = await ref.get();
+                let winAmt = Math.floor(amt * 1.9); // Profit multiplier
+                await ref.update({ balance: user.data().balance + winAmt });
+                await db.collection('transactions').add({ userId: uid, type: 'Won', amount: winAmt, status: 'success', timestamp: Date.now() });
+            }
+            await db.collection('predictions').doc(id).update({ status: res });
+            alert("Settled!");
+        }
+
+        // --- NOTIFICATIONS ---
+        async function sendUpdate() {
+            const t = document.getElementById('n-title').value;
+            const m = document.getElementById('n-msg').value;
+            if(!t || !m) return;
+            await db.collection('notifications').add({ title: t, message: m, timestamp: Date.now() });
+            alert("Sent!");
+            document.getElementById('n-title').value = ''; document.getElementById('n-msg').value = '';
+        }
+
+        // Utils
+        async function deleteDoc(col, id) { if(confirm("Delete this?")) await db.collection(col).doc(id).delete(); }
+        async function updateStatus(col, id, s) { await db.collection(col).doc(id).update({ status: s }); alert("Updated!"); }
+    </script>
+</body>
+</html>
